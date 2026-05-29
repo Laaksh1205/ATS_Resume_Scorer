@@ -1,5 +1,7 @@
 # ATS Resume Scorer
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://your-streamlit-app-url.streamlit.app/)
+
 A web app that scores how well a resume matches a job description and returns actionable feedback. Built with FastAPI + Streamlit, using spaCy and Sentence Transformers for NLP and the Groq API for LLM-generated suggestions.
 
 ## What it does
@@ -7,7 +9,20 @@ A web app that scores how well a resume matches a job description and returns ac
 1. Upload a resume (PDF / DOC / DOCX) and paste a job description.
 2. The backend parses the resume, extracts skills and experience, and compares them to the JD using semantic similarity.
 3. You get an ATS score, a breakdown by category (formatting, keywords, content, skill validation, ATS compatibility), and LLM-written suggestions for what to improve.
-4. Past analyses are saved to your account so you can revisit them.
+4. **Tailor your Resume**: Automatically generate AI-tailored bullet points for your experience based on the exact job description.
+5. **Batch Analysis**: Upload multiple candidate resumes and automatically rank them against a single job description.
+6. Past analyses are saved to your account so you can revisit them.
+
+## Demo / Screenshots
+
+| Main Dashboard | Side-by-Side Comparison |
+|:---:|:---:|
+| ![Dashboard Screenshot](https://via.placeholder.com/400x250.png?text=Dashboard+Screenshot) | ![Side-by-Side Comparison](https://via.placeholder.com/400x250.png?text=Side-by-Side+Comparison) |
+
+| AI Resume Tailoring | Batch Analysis Mode |
+|:---:|:---:|
+| ![Tailoring Mode](https://via.placeholder.com/400x250.png?text=AI+Tailoring+Mode) | ![Batch Analysis Mode](https://via.placeholder.com/400x250.png?text=Batch+Analysis+Mode) |
+
 
 ## Tech stack
 

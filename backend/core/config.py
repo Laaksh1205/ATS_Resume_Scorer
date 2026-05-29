@@ -17,8 +17,14 @@ APP_VERSION='1.0.0'
 APP_DESCRIPTION='analyse resumes against job description using nlp + ml'
 
 ALLOWED_ORIGINS = [
-    'https://appapppy-ktwxupi73vqhjzweksze9d.streamlit.app/'
-]  
+    'https://appapppy-ktwxupi73vqhjzweksze9d.streamlit.app/',
+    # Local development origins
+    'http://localhost:8501',
+    'http://localhost:8000',
+    'http://127.0.0.1:8501',
+    'http://127.0.0.1:8000',
+    'http://localhost:8501',
+]
 
 #file 
 MAX_FILE_SIZE_MB=5

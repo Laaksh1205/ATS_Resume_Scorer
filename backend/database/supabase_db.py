@@ -77,17 +77,25 @@ async def get_user_history(user_id: str) -> List[Dict]:
             
             results = []
             for doc in docs:
+                analysis_result = doc.get("analysis_result", {})
+                # Extract actual job title from the stored JD comparison if available
+                jd_comparison = analysis_result.get("jd_comparison") or analysis_result.get("jd_match_analysis") or {}
+                job_title = (
+                    analysis_result.get("job_title")
+                    or (jd_comparison.get("job_title") if isinstance(jd_comparison, dict) else None)
+                    or "Not specified"
+                )
                 results.append({
                     "id": str(doc.get("id")),
                     "filename": doc.get("filename", "resume"),
                     "resume_name": doc.get("filename", "resume"),
-                    "job_title": "Software Engineer",
+                    "job_title": job_title,
                     "ats_score": doc.get("ats_score", 0),
                     "keyword_match": doc.get("keyword_match", 0),
                     "missing_keywords": doc.get("missing_keywords", []),
                     "date": doc.get("created_at", ""),
                     "created_at": doc.get("created_at", ""),
-                    "analysis_result": doc.get("analysis_result", {}),
+                    "analysis_result": analysis_result,
                 })
             return results
     except Exception as exc:

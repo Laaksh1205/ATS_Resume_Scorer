@@ -75,18 +75,22 @@ Important instructions:
 Resume Text:
 {raw_text}"""
 
-def _call_groq(client:Groq, system_prompt:str, user_prompt:str)->str:
+# Max characters sent to Groq — avoids context-length errors on huge resumes
+_MAX_RESUME_CHARS = 12_000
 
-    response=client.chat.completions.create(
-        model=GROQ_MODEL, 
+
+def _call_groq(client: Groq, system_prompt: str, user_prompt: str) -> str:
+    """Call Groq with a hard 60-second timeout so it never hangs forever."""
+    response = client.chat.completions.create(
+        model=GROQ_MODEL,
         messages=[
             {'role': 'system', 'content': system_prompt},
-            {'role': 'user', 'content': user_prompt}
+            {'role': 'user', 'content': user_prompt},
         ],
         temperature=0.0,
-        max_tokens=4096
+        max_tokens=4096,
+        timeout=60,          # seconds — fail fast instead of hanging forever
     )
-
     return response.choices[0].message.content.strip()
 
 def _try_parse_json(text: str) -> dict | None:
@@ -108,16 +112,19 @@ def _try_parse_json(text: str) -> dict | None:
     except json.JSONDecodeError:
         return None
     
-def parse_resume(raw_text: str)->Dict:
+def parse_resume(raw_text: str) -> Dict:
+    # Truncate to avoid Groq context-length errors on very long resumes
+    if len(raw_text) > _MAX_RESUME_CHARS:
+        logger.warning(f"Resume text truncated from {len(raw_text)} to {_MAX_RESUME_CHARS} chars for Groq")
+        raw_text = raw_text[:_MAX_RESUME_CHARS]
 
-    client=_get_client()
-    prompt=RESUME_USER_PROMPT.format(raw_text=raw_text)
+    client = _get_client()
+    prompt = RESUME_USER_PROMPT.format(raw_text=raw_text)
     raw_response=_call_groq(client, RESUME_SYSTEM_PROMPT, prompt)
-    result=_try_parse_json(raw_response)
+    result = _try_parse_json(raw_response)
 
-    if result is None:
+    if result is not None:
         return _validate_resume_result(result)
-    
 
     logger.warning("Groq resume parse: first attempt returned invalid JSON, retrying...")
     strict_prompt = (

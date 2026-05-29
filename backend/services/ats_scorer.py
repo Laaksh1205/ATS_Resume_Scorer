@@ -72,31 +72,40 @@ def detect_location_info(text: str, nlp: spacy.Language) -> Dict:
         'penalty_applied':    penalty,
     }
 
-def _calculate_semantic_similarity(skill: str, text: str, embedder: SentenceTransformer) -> float:
+def _calculate_semantic_similarity(
+    skill: str, text: str, embedder: SentenceTransformer,
+    cache: dict,
+) -> float:
     #similarity = (A · B) / (|A| × |B|)
     if not skill or not text:
         return 0.0
     try:
-        skill_vec  = embedder.encode(skill, convert_to_tensor=False)
-        text_vec   = embedder.encode(text,  convert_to_tensor=False)
+        if skill not in cache:
+            cache[skill] = embedder.encode(skill, convert_to_tensor=False)
+        if text not in cache:
+            cache[text] = embedder.encode(text, convert_to_tensor=False)
+
+        skill_vec = cache[skill]
+        text_vec  = cache[text]
 
         similarity = np.dot(skill_vec, text_vec) / (
             np.linalg.norm(skill_vec) * np.linalg.norm(text_vec)
         )
-
         return float(max(0.0, min(1.0, similarity)))
     except Exception as e:
         log_warning(f"Similarity error for '{skill}': {e}", context='ats_scorer')
         return 0.0
 
-def _skill_matches(skill: str, text: str, embedder: SentenceTransformer, threshold: float) -> Tuple[bool, float]:
 
+def _skill_matches(
+    skill: str, text: str, embedder: SentenceTransformer,
+    threshold: float, cache: dict,
+) -> tuple:
     #fast, o(n) directly check if skill is a substring of the text (case-insensitive)
     if skill.lower() in text.lower():
         return True, 1.0
-    
     #slow, semantic similarity check using sentence embeddings
-    sim = _calculate_semantic_similarity(skill, text, embedder)
+    sim = _calculate_semantic_similarity(skill, text, embedder, cache)
     return sim >= threshold, sim
 
 #Skill validation
@@ -126,6 +135,7 @@ def validate_skills_with_projects(
     validated_skills      = []
     unvalidated_skills    = []
     skill_project_mapping = {}
+    _local_cache: dict    = {}   # scoped per call — thread-safe, no global state
 
     for skill in skills:
         matching_projects = []
@@ -133,14 +143,14 @@ def validate_skills_with_projects(
 
         for project in projects:
             project_text = f"{project.get('title', '')} {project.get('description', '')}"
-            matched, sim = _skill_matches(skill, project_text, embedder, threshold)
+            matched, sim = _skill_matches(skill, project_text, embedder, threshold, _local_cache)
             max_similarity = max(max_similarity, sim)
 
             if matched:
                 matching_projects.append(project.get('title', 'Untitled Project'))
 
         if experience_text:
-            matched, sim = _skill_matches(skill, experience_text, embedder, threshold)
+            matched, sim = _skill_matches(skill, experience_text, embedder, threshold, _local_cache)
             max_similarity = max(max_similarity, sim)
             if matched and 'Experience Section' not in matching_projects:
                 matching_projects.append('Experience Section')

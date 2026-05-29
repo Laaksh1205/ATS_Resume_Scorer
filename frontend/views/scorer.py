@@ -5,6 +5,7 @@ import streamlit as st
 
 from frontend.services import api_client
 from frontend.components.dashboard import display_results_dashboard
+from frontend.components.tailoring import display_tailoring_suggestions
 
 
 def _read_jd(jd_file, jd_text: str) -> str:
@@ -151,6 +152,31 @@ def _render_export_buttons(analysis: dict) -> None:
             key="download_summary",
         )
 
+def _render_tailoring_section(resume_file, job_description: str, access_token: str) -> None:
+    if not job_description:
+        return
+        
+    st.markdown("---")
+    st.markdown("### 📝 Tailor Your Resume")
+    st.info("Use AI to generate specific rewrite suggestions for your resume to better match this job description.")
+    
+    c1, c2, c3 = st.columns([1, 2, 1])
+    with c2:
+        if st.button("✨ Generate Tailoring Suggestions", use_container_width=True):
+            try:
+                with st.spinner("Generating suggestions (this may take up to 60 seconds)..."):
+                    response = api_client.tailor_resume(
+                        resume_file=resume_file,
+                        job_description=job_description,
+                        access_token=access_token,
+                    )
+                st.session_state["tailoring_suggestions"] = response.get("suggestions", [])
+            except requests.RequestException as exc:
+                _show_backend_error(exc)
+                
+    if "tailoring_suggestions" in st.session_state:
+        display_tailoring_suggestions(st.session_state["tailoring_suggestions"])
+
 
 def render() -> None:
     st.title("🎯 ATS Resume Scorer")
@@ -199,6 +225,11 @@ def render() -> None:
         if st.session_state.get("scorer_analysis"):
             display_results_dashboard(st.session_state["scorer_analysis"])
             _render_export_buttons(st.session_state["scorer_analysis"])
+            
+            # Re-show tailoring section if JD mode
+            job_description = _read_jd(jd_file, jd_text) if analysis_mode == "Job Description Comparison" else ""
+            if job_description:
+                _render_tailoring_section(resume_file, job_description, access_token)
         return
 
     # Fresh analysis — drop any cached PDF/result.
@@ -208,7 +239,7 @@ def render() -> None:
     job_description = _read_jd(jd_file, jd_text) if analysis_mode == "Job Description Comparison" else ""
 
     try:
-        with st.spinner("Analyzing your resume... this can take 10–30 seconds."):
+        with st.spinner("Analyzing your resume... this can take 1–3 minutes."):
             analysis = api_client.analyze_resume(
                 resume_file=resume_file,
                 access_token=access_token,
@@ -219,6 +250,12 @@ def render() -> None:
         return
 
     st.session_state["scorer_analysis"] = analysis
+    # Clear old tailoring suggestions on new analysis
+    st.session_state.pop("tailoring_suggestions", None)
+    
     st.success("✅ Analysis complete!")
     display_results_dashboard(analysis)
     _render_export_buttons(analysis)
+    
+    if job_description:
+        _render_tailoring_section(resume_file, job_description, access_token)

@@ -12,3 +12,16 @@ __pycache__/
 # ML models
 *.safetensors
 *.pkl
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Development
+.pytest_cache/
+.agents/
+graphify-out/
+Previous_ATS_Score_Chat.md

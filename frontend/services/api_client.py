@@ -11,7 +11,8 @@ def _backend_url() -> str:
     try:
         return st.secrets["backend"]["url"]
     except (KeyError, FileNotFoundError):
-        return DEFAULT_BACKEND_URL
+        import os
+        return os.environ.get("BACKEND_URL", DEFAULT_BACKEND_URL)
 
 
 def _auth_headers(access_token: str) -> Dict[str, str]:
@@ -38,7 +39,7 @@ def analyze_resume(
         files=files,
         data=data,
         headers=_auth_headers(access_token),
-        timeout=180,
+        timeout=600,
     )
     response.raise_for_status()
     return response.json()
@@ -82,3 +83,43 @@ def get_history_pdf(analysis_id: str, access_token: str) -> bytes:
     )
     response.raise_for_status()
     return response.content
+
+
+def tailor_resume(
+    resume_file,
+    job_description: str,
+    access_token: str,
+) -> Dict[str, Any]:
+    files = {
+        "resume": (resume_file.name, resume_file.getvalue(), resume_file.type),
+    }
+    data = {"job_description": job_description}
+    response = requests.post(
+        f"{_backend_url()}/api/v1/tailor-resume",
+        files=files,
+        data=data,
+        headers=_auth_headers(access_token),
+        timeout=180,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def analyze_batch(
+    resume_files: List[Any],
+    job_description: str,
+    access_token: str,
+) -> Dict[str, Any]:
+    files = [
+        ("resumes", (f.name, f.getvalue(), f.type)) for f in resume_files
+    ]
+    data = {"job_description": job_description}
+    response = requests.post(
+        f"{_backend_url()}/api/v1/analyze-batch",
+        files=files,
+        data=data,
+        headers=_auth_headers(access_token),
+        timeout=600,
+    )
+    response.raise_for_status()
+    return response.json()

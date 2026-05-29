@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from backend.api.auth import get_current_user
-from backend.models.schemas import AnalysisResponse, ComponentScores, JDComparison, SkillValidationDetails
+from backend.models.schemas import AnalysisResponse, ComponentScores, JDComparison, SkillValidationDetails, TailoringResponse, BatchAnalysisResponse, BatchAnalysisItem
 from backend.utils.file_utils import (
     get_default_grammar_results,
     get_default_location_results,
@@ -44,7 +44,8 @@ async def analyze_resume(
             parse_resume_file,
         )
 
-        resume_text, _metadata = parse_resume_file(file_bytes, filename)
+        from fastapi.concurrency import run_in_threadpool
+        resume_text, _metadata = await run_in_threadpool(parse_resume_file, file_bytes, filename)
         logger.info(f"Parsed '{filename}': {len(resume_text)} chars extracted")
 
     except Exception as exc:
@@ -54,15 +55,16 @@ async def analyze_resume(
             detail=f'Could not read or parse the resume: {exc}',
         )
 
-    #Full Analysis Pipeline 
+    #Full Analysis Pipeline
     try:
         from backend.services.resume_analyzer import analyze_full_resume
-        
-        result = analyze_full_resume(
-            resume_text=resume_text,
-            nlp=nlp,
-            embedder=embedder,
-            job_description=job_description
+
+        result = await run_in_threadpool(
+            analyze_full_resume,
+            resume_text,
+            nlp,
+            embedder,
+            job_description,
         )
     except Exception as exc:
         logger.error(f'Full analysis pipeline failed: {exc}')
@@ -109,7 +111,8 @@ async def analyze_resume(
         matched_keywords=result.get('matched_keywords', []),
         skills=list(result.get('skills', [])[:20]),
         jd_comparison=jd_comparison_result,
-        interpretation=result.get('interpretation', '')
+        interpretation=result.get('interpretation', ''),
+        role_benchmark=result.get('role_benchmark')
     )
 
 
@@ -215,3 +218,92 @@ async def generate_history_pdf(
     except Exception as e:
         logger.error(f'Failed to generate PDF for history: {e}')
         raise HTTPException(status_code=500, detail=f"Failed to generate PDF: {e}")
+
+@router.post('/tailor-resume', response_model=TailoringResponse)
+async def tailor_resume(
+    request: Request,
+    resume: UploadFile = File(..., description='Resume file to tailor'),
+    job_description: str = Form(..., description='Target Job description text'),
+    user_id: str = Depends(get_current_user),
+):
+    try:
+        file_bytes = await resume.read()
+        filename   = resume.filename or 'resume'
+
+        from fastapi.concurrency import run_in_threadpool
+        from backend.services.resume_parser import parse_resume_file
+        resume_text, _ = await run_in_threadpool(parse_resume_file, file_bytes, filename)
+        
+        from backend.services.groq_parser import parse_resume
+        parsed_resume = await run_in_threadpool(parse_resume, resume_text)
+
+        from backend.services.tailoring_engine import generate_tailoring_suggestions
+        suggestions = await run_in_threadpool(generate_tailoring_suggestions, parsed_resume, job_description)
+
+        return TailoringResponse(suggestions=suggestions)
+
+    except Exception as exc:
+        logger.error(f'Tailoring failed: {exc}')
+        raise HTTPException(status_code=500, detail=f'Failed to tailor resume: {exc}')
+
+
+@router.post('/analyze-batch', response_model=BatchAnalysisResponse)
+async def analyze_batch(
+    request: Request,
+    resumes: List[UploadFile] = File(...),
+    job_description: str = Form(''),
+    user_id: str = Depends(get_current_user),
+):
+    nlp = request.app.state.nlp
+    embedder = request.app.state.embedder
+    
+    from backend.services.resume_parser import parse_resume_file
+    from backend.services.resume_analyzer import analyze_full_resume
+
+    results = []
+    
+    for resume in resumes:
+        filename = resume.filename or 'resume'
+        try:
+            from fastapi.concurrency import run_in_threadpool
+            file_bytes = await resume.read()
+            resume_text, _ = await run_in_threadpool(parse_resume_file, file_bytes, filename)
+            
+            # Simple heuristic for name
+            name_lines = [line.strip() for line in resume_text.splitlines() if line.strip()]
+            candidate_name = name_lines[0] if name_lines else filename
+            
+            analysis = await run_in_threadpool(
+                analyze_full_resume,
+                resume_text=resume_text,
+                nlp=nlp,
+                embedder=embedder,
+                job_description=job_description
+            )
+            
+            jd_comp = analysis.get("jd_match_analysis")
+            results.append(
+                BatchAnalysisItem(
+                    filename=filename,
+                    candidate_name=candidate_name,
+                    ats_score=analysis["ats_score"],
+                    match_percentage=jd_comp["match_percentage"] if jd_comp else 0.0,
+                    matched_keywords=jd_comp["matched_keywords"] if jd_comp else [],
+                    missing_keywords=jd_comp["missing_keywords"] if jd_comp else []
+                )
+            )
+        except Exception as exc:
+            logger.error(f"Batch item failed for {filename}: {exc}")
+            results.append(
+                BatchAnalysisItem(
+                    filename=filename,
+                    candidate_name=filename,
+                    ats_score=0.0,
+                    match_percentage=0.0,
+                    matched_keywords=[],
+                    missing_keywords=[],
+                    error=str(exc)
+                )
+            )
+            
+    return BatchAnalysisResponse(results=results)

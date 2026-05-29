@@ -73,6 +73,10 @@ with st.sidebar:
     if st.button("🎯 ATS Scorer", use_container_width=True):
         st.session_state.current_view = 'scorer'
         st.rerun()
+
+    if st.button("📂 Batch Analysis", use_container_width=True):
+        st.session_state.current_view = 'batch_scorer'
+        st.rerun()
     
     if st.button("📊 History", use_container_width=True):
         st.session_state.current_view = 'history'
@@ -170,6 +174,10 @@ elif st.session_state.current_view == 'history':
     # Import and render history page
     from frontend.views import history
     history.render()
+
+elif st.session_state.current_view == 'batch_scorer':
+    from frontend.views import batch_scorer
+    batch_scorer.render()
 
 elif st.session_state.current_view == 'resources':
     # Import and render resources page

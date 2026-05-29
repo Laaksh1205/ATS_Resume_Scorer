@@ -23,9 +23,18 @@ def display_overall_score(analysis: Dict[str, Any]) -> None:
     text_color, bg_color = get_score_color(score)
     emoji = get_score_emoji(score)
 
+    benchmark = analysis.get("role_benchmark")
+
     st.markdown("## 📊 Analysis Results")
     _, mid, _ = st.columns([1, 2, 1])
     with mid:
+        benchmark_html = ""
+        if benchmark is not None:
+            delta = score - benchmark
+            color = "green" if delta >= 0 else "red"
+            sign = "+" if delta >= 0 else ""
+            benchmark_html = f'<p style="color:#666; margin-top:0.2rem; font-size:0.9rem;">Industry Benchmark: <b>{benchmark:.0f}</b> (<span style="color:{color}">{sign}{delta:.0f}</span>)</p>'
+
         st.markdown(
             f"""
             <div style="text-align:center; padding:2rem; background-color:{bg_color};
@@ -34,6 +43,7 @@ def display_overall_score(analysis: Dict[str, Any]) -> None:
                     {emoji} {score:.0f}
                 </h1>
                 <h3 style="color:{text_color}; margin:0.5rem 0;">Overall ATS Score</h3>
+                {benchmark_html}
                 <p style="color:#666; margin-top:0.5rem;">{interpretation}</p>
             </div>
             """,

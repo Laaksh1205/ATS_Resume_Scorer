@@ -32,6 +32,27 @@ class IssueDetail(BaseModel):
     action_items: List[str] = []
     example_improvement: str
 
+class TailoringSuggestion(BaseModel):
+    section: str
+    original_text: str
+    suggested_text: str
+    reasoning: str
+
+class TailoringResponse(BaseModel):
+    suggestions: List[TailoringSuggestion]
+
+class BatchAnalysisItem(BaseModel):
+    filename: str
+    candidate_name: str
+    ats_score: float
+    match_percentage: float
+    matched_keywords: List[str]
+    missing_keywords: List[str]
+    error: Optional[str] = None
+
+class BatchAnalysisResponse(BaseModel):
+    results: List[BatchAnalysisItem]
+
 class AnalysisResponse(BaseModel):
     ATS_score: float
     component_scores: ComponentScores
@@ -39,6 +60,7 @@ class AnalysisResponse(BaseModel):
     detailed_feedback: List[IssueDetail]
     jd_match_analysis: Optional[JDComparison] = None
     skill_validation_details: Optional[SkillValidationDetails] = None
+    role_benchmark: Optional[float] = None
 
     ats_score: float
     keyword_match: float = 0.0

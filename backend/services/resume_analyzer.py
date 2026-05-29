@@ -6,6 +6,7 @@ from backend.services.groq_parser import parse_resume, parse_job_description
 from backend.services.jd_matcher import compare_resume_with_jd
 from backend.services.feedback_engine import analyze_issues, generate_issues_summary
 from backend.services.ats_scorer import calculate_overall_score, validate_skills_with_projects
+from backend.services.benchmarks import get_role_benchmark
 
 
 def analyze_full_resume(
@@ -65,11 +66,15 @@ def analyze_full_resume(
             nlp=nlp,
         )
 
-    from backend.utils.file_utils import (
-        get_default_grammar_results, get_default_location_results,
-    )
-    grammar_results  = get_default_grammar_results()
-    location_results = get_default_location_results()
+    from backend.services.ats_scorer import detect_location_info
+    from backend.utils.file_utils import get_default_grammar_results
+
+    # Location detection: uses spaCy NER + regex patterns for addresses and zip codes.
+    location_results = detect_location_info(resume_text, nlp)
+
+    # Grammar checking: not yet implemented — no grammar library is installed.
+    # TODO: integrate language-tool-python or pyspellchecker and replace this stub.
+    grammar_results = get_default_grammar_results()
 
     scores = calculate_overall_score(
         text=resume_text,
@@ -142,6 +147,7 @@ def analyze_full_resume(
         "interpretation":    scores.get('overall_interpretation', ''),
         "skill_validation_details": skill_validation_details,
         "experience_months": experience_months,
+        "role_benchmark":    get_role_benchmark(parsed_jd.get('job_title') if 'parsed_jd' in locals() else None),
     }
 
 
