@@ -106,5 +106,3 @@ In a new terminal (with the venv activated):
 ```bash
 streamlit run frontend/streamlit_app.py
 ```
-
-The app opens at `http://localhost:8501`.
